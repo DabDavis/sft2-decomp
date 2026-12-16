@@ -1,0 +1,8 @@
+[package]
+name = "m68k"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "68000 interpreter with cycle counts, checked against MAME's microcoded core"
+
+[dependencies]

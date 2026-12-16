@@ -1,0 +1,8 @@
+[package]
+name = "ssf2t"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+m68k = { path = "../m68k" }

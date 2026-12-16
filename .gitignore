@@ -1,0 +1,8 @@
+build/
+ref/
+*.bin
+*.zip
+*.key
+*.png
+__pycache__/
+target/
