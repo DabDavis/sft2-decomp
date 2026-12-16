@@ -78,6 +78,20 @@ the graphics file (needs numpy; both sets use the same graphics).
   are right, and were used to check the palette's timing.
 - Not done: the flipped screen (bit 15 of 804122).
 
+## The rewrite (rust/ssf2t/src/game)
+The game's functions, rewritten in Rust one at a time. Each file starts with a table that ties a rewrite to the address of
+the original. Memory keeps the original's layout, so rewrites and originals can be mixed freely.
+
+- `target/release/natcheck build/ssf2xjr1 SECONDS [SEED...] [only=NAME,NAME] [swap]`: a bot plays, and each time the game enters a
+  rewritten function both versions run from the same state. Registers, memory and hardware accesses must agree. A seed ending
+  in "v" is a two-player run. With `swap` the rewrites take the originals' place and every picture is compared with an
+  untouched run's.
+- `target/release/prof build/ssf2xjr1 SECONDS build/prof.txt [SEED...]` counts what is executed; `tools/fn.py` then lists functions with
+  counts, callers and names (`-t`: the most costly ones, `-l`: the same without calls).
+- Passed 2026-12-16: 60 rewrites, all reached, no difference over three 240 s runs (seeds 1, 2v, 3); swapped in, 28,624 pictures
+  the same (seeds 4, 5v).
+- Tables read relative to the program counter are encrypted with the code; the same table read through an address register is not.
+
 ## Playing (rust/play)
 `cargo build --release -p play`, then `target/release/play [ROM_PREFIX] [GFX]` (default build/ssf2xjr1 and build/gfx.bin).
 A window drawn with wgpu, 4:3 with sharp pixels. No sound yet. Settings are kept in ROM_PREFIX.eeprom.

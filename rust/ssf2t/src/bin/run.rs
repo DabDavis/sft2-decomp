@@ -1,13 +1,14 @@
-//! Runs the game on our own board, without MAME: no picture or sound yet.
+//! Runs the game on our own board, without MAME: no picture or sound.
 //! Usage: run ROM_PREFIX SECONDS [SEED]
 //! Coins up, starts, and presses random buttons; prints where it got to and how fast.
 use m68k::Cpu;
-use ssf2t::board::{input::*, Board, LINES};
+use ssf2t::board::{Board, LINES};
+use ssf2t::bot::Bot;
 
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let frames = (a[1].parse::<f64>().unwrap() * 15625.0 / LINES as f64) as u64;
-    let mut rnd = a.get(2).map_or(1, |s| s.parse().unwrap()) | 1u64;
+    let mut bot = Bot::new(a.get(2).map_or(1, |s| s.parse().unwrap()), false);
     let mut b = Board::load(&a[0]).unwrap();
     let mut c = Cpu::new();
     c.reset(&mut b);
@@ -16,18 +17,7 @@ fn main() {
     while frame < frames {
         if b.frame() != frame {
             frame = b.frame();
-            let s = frame.saturating_sub(900);
-            let mut sys = 0xffff;
-            if s > 0 && s < 200 && s % 40 < 6 { sys &= !COIN1 }
-            if s > 220 && s % 200 < 6 { sys &= !START1 }
-            b.inputs[2] = sys;
-            if s > 300 && frame % 5 == 0 {
-                rnd ^= rnd << 13;
-                rnd ^= rnd >> 7;
-                rnd ^= rnd << 17;
-                b.inputs[0] = !((rnd & rnd >> 16) as u16 & 0x7f);
-                b.inputs[1] = !((rnd >> 32 & rnd >> 48) as u16 & 7);
-            }
+            b.inputs = bot.inputs(frame);
         }
         if let Err(e) = b.step(&mut c) {
             println!("stopped at instruction {n}, frame {frame}: {e:?}");

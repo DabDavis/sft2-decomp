@@ -110,3 +110,4 @@ def sig(f):
   return hashlib.md5('\n'.join(out).encode()).hexdigest(),n
 F=set(funcs)|entries
 pickle.dump({f:sig(f) for f in F if f in seen},open(g+'.sig','wb'))
+pickle.dump({'ins':seen,'tables':tables,'calls':dict(funcs),'entries':entries},open(g+'.flow','wb'))

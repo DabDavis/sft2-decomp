@@ -45,6 +45,22 @@ pub mod input {
 /// gives; returns the value the CPU gets.
 pub type ReadHook = Box<dyn FnMut(u32, u16, u16) -> u16 + Send>;
 
+/// Keeps a trial run from leaving traces: what memory held before each write, and the
+/// hardware accesses, which writes do not reach and reads are answered from `replay`.
+#[derive(Default)]
+pub struct Journal {
+    /// (address, word before), in order.
+    pub undo: Vec<(u32, u16)>,
+    /// (address, value, mask) of each hardware write.
+    pub out: Vec<(u32, u16, u16)>,
+    /// (address, mask, value) of each hardware read.
+    pub seen: Vec<(u32, u16, u16)>,
+    /// Reads an earlier trial made; this one must make the same.
+    pub replay: Option<std::vec::IntoIter<(u32, u16, u16)>>,
+    /// The first read that was not the same.
+    pub strayed: Option<u32>,
+}
+
 pub struct Board {
     /// Decrypted view (instructions) and plain view (data) of the program ROM.
     op: Vec<u8>,
@@ -79,6 +95,7 @@ pub struct Board {
     now: u64,
     pub hook: Option<ReadHook>,
     pub video: Option<Video>,
+    pub journal: Option<Journal>,
     /// Accesses the board does not know, (write, address); the first 16.
     pub unknown: Vec<(bool, u32)>,
 }
@@ -131,8 +148,14 @@ impl Board {
             now: 0,
             hook: None,
             video: None,
+            journal: None,
             unknown: vec![],
         })
+    }
+
+    /// A word of the decrypted program.
+    pub fn op_word(&self, a: u32) -> u16 {
+        if a < 0x40_0000 { be(&self.op, a as usize) } else { 0 }
     }
 
     pub fn frame(&self) -> u64 {
@@ -155,6 +178,14 @@ impl Board {
         }
         let seen = cpu.cycles.saturating_sub(cpu.irq_lead as u64);
         cpu.irq = if self.lines == 0 { 0 } else { self.lines & (2 * (self.rose[0] <= seen) as u8 | 4 * (self.rose[1] <= seen) as u8) };
+    }
+
+    /// True if no interrupt is waiting or due before cycle `end`.
+    pub fn quiet_until(&self, end: u64) -> bool {
+        self.lines == 0 && (self.line..).take_while(|&l| line_start(l) <= end).all(|l| {
+            let y = (l + VBLANK) % LINES;
+            y != VBLANK && self.raster.iter().all(|&r| r as u64 > y)
+        })
     }
 
     fn raise(&mut self, level: u8) {
@@ -198,13 +229,25 @@ impl Board {
         }
     }
 
-    fn read(&mut self, a: u32, mask: u16) -> u16 {
+    pub fn read(&mut self, a: u32, mask: u16) -> u16 {
         let i = a as usize;
         match a {
             0..0x40_0000 => return be(&self.data, i),
             0xff_0000.. => return be(&self.ram, i & 0xffff),
             0x90_0000..0x93_0000 => return be(&self.gfxram, i - 0x90_0000),
             _ => {}
+        }
+        if let Some(j) = &mut self.journal {
+            if (0x70_0000..0x71_0000).contains(&a) { return self.peek(a) }
+            if let Some(r) = &mut j.replay {
+                return match r.next() {
+                    Some((ra, rm, v)) if (ra, rm) == (a, mask) => v,
+                    _ => {
+                        j.strayed.get_or_insert(a);
+                        0xffff
+                    }
+                };
+            }
         }
         let v = match a {
             0x40_0000..0x40_000c => self.output[i >> 1 & 7],
@@ -226,14 +269,55 @@ impl Board {
                 0xffff
             }
         };
-        match &mut self.hook {
+        let v = match &mut self.hook {
             Some(h) => h(a, mask, v),
             None => v,
-        }
+        };
+        if let Some(j) = &mut self.journal { j.seen.push((a, mask, v)) }
+        v
     }
 
-    fn write(&mut self, a: u32, v: u16, mask: u16) {
+    /// Where a word of RAM, graphics RAM or object RAM is kept.
+    fn cell(&mut self, a: u32) -> Option<(&mut Vec<u8>, usize)> {
         let i = a as usize;
+        let bank = self.obj_bank;
+        Some(match a {
+            0xff_0000.. => (&mut self.ram, i & 0xffff),
+            0x90_0000..0x93_0000 => (&mut self.gfxram, i - 0x90_0000),
+            0x70_0000..0x70_2000 => (&mut self.objram[bank], i & 0x1fff),
+            0x70_8000..0x71_0000 => (&mut self.objram[bank ^ 1], i & 0x1fff),
+            _ => return None,
+        })
+    }
+    /// A word of memory (not hardware), without side effects.
+    pub fn peek(&mut self, a: u32) -> u16 {
+        self.cell(a & !1).map_or(0xffff, |(m, i)| be(m, i))
+    }
+    /// Takes back every memory write since the journal was opened, and closes it.
+    pub fn roll_back(&mut self) -> Journal {
+        let j = self.journal.take().expect("no journal");
+        for &(a, v) in j.undo.iter().rev() {
+            let (m, i) = self.cell(a).unwrap();
+            put(m, i, v, 0xffff);
+        }
+        j
+    }
+
+    pub fn write(&mut self, a: u32, v: u16, mask: u16) {
+        let i = a as usize;
+        if self.journal.is_some() {
+            let old = self.cell(a).map(|(m, i)| {
+                let old = be(m, i);
+                put(m, i, v, mask);
+                old
+            });
+            let j = self.journal.as_mut().unwrap();
+            match old {
+                Some(old) => j.undo.push((a, old)),
+                None => j.out.push((a, v & mask, mask)),
+            }
+            return;
+        }
         match a {
             0xff_0000.. => put(&mut self.ram, i & 0xffff, v, mask),
             0x90_0000..0x93_0000 => put(&mut self.gfxram, i - 0x90_0000, v, mask),

@@ -1,0 +1,2 @@
+# address	name	what it does (arguments -> results)
+# Functions are program addresses, variables FFxxxx; "a5+xxx" is FF8000+xxx.
