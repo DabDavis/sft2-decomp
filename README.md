@@ -7,7 +7,7 @@ rewrite checked against the original.
 **No ROM data is included, and none may be committed.** You need your own copies of `ssf2xjr1` (Japan 940223) and
 `ssf2t` (World 940223, its parent). Everything derived from them stays in `build/` and `ref/`, which git ignores.
 
-Needs Rust, Python 3 with `capstone`, and MAME (0.276 used). `tools/replay.sh` looks for the ROM zips in `$ROMS`.
+Needs Rust, Python 3 with `capstone`, and MAME (0.276 used). `tools/replay.sh` looks for the ROM zips in `build/roms`, or `$ROMS`.
 
 ## Tools
 - tools/dump.lua     MAME script: dump the program space (data view) and the opcodes space (decrypted view)
