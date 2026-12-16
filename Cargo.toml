@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["rust/m68k", "rust/ssf2t"]
+members = ["rust/m68k", "rust/ssf2t", "rust/z80"]
 
 [profile.release]
 debug = 1

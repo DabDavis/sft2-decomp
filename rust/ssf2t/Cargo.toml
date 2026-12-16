@@ -6,3 +6,4 @@ license = "MIT"
 
 [dependencies]
 m68k = { path = "../m68k" }
+z80 = { path = "../z80" }

@@ -1,6 +1,7 @@
 //! The CPS2 board as the 68000 sees it: memory, inputs, EEPROM, interrupts. The picture
-//! is drawn if `Board::video` is set, and the sound CPU is a stand-in that only answers (see `Board::sound`).
+//! is drawn if `Board::video` is set, and the sound CPU runs after `Board::add_sound`; without it a stand-in only answers.
 use crate::eeprom::Eeprom;
+use crate::sound::Sound;
 use crate::video::{a, Source, Video};
 use m68k::{Bus, Cpu, Fault};
 use std::path::Path;
@@ -80,6 +81,7 @@ pub struct Board {
     pub cps_b: [u16; 32],
     /// 618000: bytes shared with the sound CPU.
     pub shared: Vec<u8>,
+    pub sound: Option<Box<Sound>>,
     sound_at: Option<u64>,
     extra: Vec<u8>,
     pub eeprom: Eeprom,
@@ -137,6 +139,7 @@ impl Board {
             cps_b: [0; 32],
             // The sound program writes 77 to its last byte as soon as it starts.
             shared: { let mut v = vec![0; 0x1000]; v[0xfff] = 0x77; v },
+            sound: None,
             sound_at: None,
             extra: vec![0; 0x4002],
             eeprom: Eeprom::default(),
@@ -153,6 +156,12 @@ impl Board {
             journal: None,
             unknown: vec![],
         })
+    }
+
+    /// Puts a real sound board in, before the first step.
+    pub fn add_sound(&mut self, s: Sound) {
+        self.shared.fill(0);
+        self.sound = Some(Box::new(s));
     }
 
     /// A word of the decrypted program.
@@ -216,6 +225,7 @@ impl Board {
         if y == VBLANK {
             self.cps_b[8] = self.raster[0];
             self.cps_b[9] = self.raster[1];
+            if self.sound.is_some() { self.sound() }
             self.raise(2);
             self.draw(|v, s| v.finish(s));
             self.obj_latched.copy_from_slice(&self.objram[self.obj_bank]);
@@ -225,6 +235,7 @@ impl Board {
     /// The sound CPU's side of the shared RAM: once the game has put FF in the last byte, a
     /// command (61801F) is taken and the byte set back to FF.
     fn sound(&mut self) {
+        if let Some(s) = &mut self.sound { return s.run(&mut self.shared, self.now) }
         if self.sound_at.is_some_and(|t| self.now >= t) && self.shared[0xfff] == 0xff {
             self.shared[0xf] = 0xff;
             self.sound_at = None;
@@ -333,6 +344,7 @@ impl Board {
             0x40_0000..0x40_000c => put16(&mut self.output[i >> 1 & 7], v, mask),
             0x61_8000..0x61_a000 => {
                 if mask & 0xff != 0 {
+                    if self.sound.is_some() { self.sound() }
                     self.shared[(i & 0x1fff) >> 1] = v as u8;
                     if i & 0x1fff == 0x1e { self.sound_at = Some(self.now + SOUND_DELAY) }
                 }
@@ -346,6 +358,10 @@ impl Board {
                     self.eeprom.write(v & 0x1000 != 0, v & 0x2000 != 0, v & 0x4000 != 0, now);
                 }
                 // Low byte: coin counters and locks, bit 3 the sound CPU's reset.
+                if mask & 0xff != 0 && self.sound.is_some() {
+                    self.sound();
+                    self.sound.as_mut().unwrap().set_reset(v & 8 == 0);
+                }
             }
             0x80_40a0 => {}
             0x80_40e0 => if mask & 0xff != 0 { self.obj_bank = (v & 1) as usize },

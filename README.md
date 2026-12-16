@@ -47,7 +47,7 @@ Checks:
 
 ## The board (rust/ssf2t)
 `board.rs` is the CPS2 board as the 68000 sees it: memory map, object RAM banks, inputs, 93C46 EEPROM, interrupts.
-No sound CPU yet: a stand-in answers the two things the game asks it.
+The sound board goes in with `add_sound`; without it a stand-in answers the two things the game asks it.
 
 - `tools/replay.sh` with `CHECK=lockstep` checks board and core together. The board times the interrupts and answers every
   hardware read; MAME's reads are only compared, apart from the players' inputs. Each run starts from a blank EEPROM.
@@ -78,6 +78,21 @@ the graphics file (needs numpy; both sets use the same graphics).
   are right, and were used to check the palette's timing.
 - Not done: the flipped screen (bit 15 of 804122).
 
+## The sound (rust/z80, sound.rs, qsound.rs)
+A Z80 at 8 MHz with an interrupt every 4 ms takes the commands from the shared RAM and plays on the QSound chip.
+`python3 tools/snd.py build/roms/ssf2t.zip build/sound.bin [dl-1425.bin]` makes the sound file (both sets use the same).
+
+- `target/release/examples/sst ref/z80/v1` runs the SingleStepTests suite for the Z80 (github.com/SingleStepTests/z80, 1.6 GB):
+  1,604,000 tests, none wrong: registers, hidden ones too, memory, ports, cycles.
+- `tools/frames.sh` also compares what is written to the sound chip, if build/sound.bin is there. Passed 2026-12-16: 74,400 writes in 60 s of ssf2xjr1
+  (seed 21) and 99,621 in 80 s of ssf2t (seed 3, start 900), in the same order for each register. In longer runs a few hundred differ: MAME does
+  not run the two CPUs in step, so once in a while a command falls on the other side of a 4 ms tick there. `CHIP=FROM:TO` lists both sides.
+- `target/release/wav build/ssf2xjr1 build/sound.bin SECONDS OUT.wav [SEED]` records the sound of a random game.
+- The chip follows MAME's qsoundhle.cpp. Its tables (panning, and the filters that make sounds seem to come from beside the speakers) are in
+  dl-1425.bin. Without that file plain stereo panning is used; the rest is the same.
+- The sound program uses pan positions 110-130, the echo (feedback 27FF, 2AB samples long) and the chip's first mode with filters 1 and 2. The ADPCM voices do get
+  used, for a few sounds.
+
 ## The rewrite
 The game's functions in Rust, the program that checks them against the originals, and a window to play in are in
 [ssf2t-rust](https://github.com/DabDavis/ssf2t-rust). `tools/fn.py` reads the rewrites' names from a checkout next to this one.
@@ -86,7 +101,7 @@ The game's functions in Rust, the program that checks them against the originals
   counts, callers and names (`-t`: the most costly ones, `-l`: the same without calls, `-c`: rewrites with unchecked parts).
 
 ## Credits and license
-MIT, see LICENSE. The interrupt timing follows MAME's 68000 core, and the board and picture its CPS1 and CPS2 drivers and EEPROM
+MIT, see LICENSE. The QSound chip follows MAME's, by superctr and Valley Bell (BSD-3-Clause). The interrupt timing follows MAME's 68000 core, and the board and picture its CPS1 and CPS2 drivers and EEPROM
 device (BSD-3-Clause), and MAME is the reference
-for everything here. The test suite is SingleStepTests/m68000. The game is Capcom's; this project is not affiliated with
+for everything here. The test suites are SingleStepTests/m68000 and z80. The game is Capcom's; this project is not affiliated with
 Capcom.
