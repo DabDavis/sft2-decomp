@@ -101,8 +101,9 @@ The game's functions in Rust, the program that checks them against the originals
   counts, callers and names (`-t`: the most costly ones, `-l`: the same without calls, `-c`: rewrites with unchecked parts).
 
 - `target/release/probe build/ssf2xjr1 SECONDS ADDR REG[,REG...] [SEED...]` shows what registers or words of memory hold each time the game
-  gets to an address.
+  gets to an address; `d3@` is the instruction that set d3 last.
 - `tools/flow.py build/ssf2xjr1 PCS` (PCS: the addresses in prof.txt) finds more code the more play it has seen: 64,826 instructions so far.
+- A SEED is a number; with "v" after it two people play, with "m" the bot makes special moves, throws and supers (41vm: both).
 
 ## Credits and license
 MIT, see LICENSE. The QSound chip follows MAME's, by superctr and Valley Bell (BSD-3-Clause). The interrupt timing follows MAME's 68000 core, and the board and picture its CPS1 and CPS2 drivers and EEPROM

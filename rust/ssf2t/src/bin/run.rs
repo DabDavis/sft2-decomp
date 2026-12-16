@@ -8,7 +8,7 @@ use ssf2t::bot::Bot;
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let frames = (a[1].parse::<f64>().unwrap() * 15625.0 / LINES as f64) as u64;
-    let mut bot = Bot::new(a.get(2).map_or(1, |s| s.parse().unwrap()), false);
+    let mut bot = Bot::named(a.get(2).map_or("1", |s| s));
     let mut b = Board::load(&a[0]).unwrap();
     let mut c = Cpu::new();
     c.reset(&mut b);

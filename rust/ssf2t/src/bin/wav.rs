@@ -6,7 +6,7 @@ use ssf2t::{board::{Board, LINES}, bot::Bot, qsound::RATE, sound::Sound};
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let frames = (a[2].parse::<f64>().unwrap() * 15625.0 / LINES as f64) as u64;
-    let mut bot = Bot::new(a.get(4).map_or(1, |s| s.parse().unwrap()), false);
+    let mut bot = Bot::named(a.get(4).map_or("1", |s| s));
     let mut b = Board::load(&a[0]).unwrap();
     b.add_sound(Sound::load(&a[1]).unwrap());
     let mut c = Cpu::new();

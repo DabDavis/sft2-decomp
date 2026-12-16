@@ -1,5 +1,6 @@
 //! Shows the registers at given places while the bot plays: each set of values once, with how often it came.
-//! Usage: probe ROM_PREFIX SECONDS ADDR[,ADDR...] REG[,REG...] [SEED...]   REG: d0-d7, a0-a7, or an address (its word)
+//! Usage: probe ROM_PREFIX SECONDS ADDR[,ADDR...] REG[,REG...] [SEED...]   REG: d0-d7, a0-a7, an address (its word), or d3@: the instruction that
+//! changed d3 last
 use m68k::Cpu;
 use ssf2t::board::{Board, LINES};
 use ssf2t::bot::Bot;
@@ -14,20 +15,24 @@ fn main() {
     let runs: Vec<_> = seeds.into_iter().map(|s| {
         let (p, at, regs) = (a[0].clone(), at.clone(), regs.clone());
         std::thread::spawn(move || {
-            let mut bot = Bot::new(s.trim_end_matches('v').parse().unwrap(), s.ends_with('v'));
+            let mut bot = Bot::named(&s);
             let mut b = Board::load(&p).unwrap();
             let mut c = Cpu::new();
             c.reset(&mut b);
             let mut seen: BTreeMap<(u32, Vec<u32>), u64> = BTreeMap::new();
             let mut frame = 0;
+            let mut by = [0; 8];
             while frame < frames {
                 if b.frame() != frame {
                     frame = b.frame();
                     b.inputs = bot.inputs(frame);
                 }
+                let (pc, d) = (c.pc, c.d);
                 b.step(&mut c).unwrap();
+                for i in 0..8 { if c.d[i] != d[i] { by[i] = pc } }
                 if at.contains(&c.pc) {
                     let v = regs.iter().map(|r| match r.split_at(1) {
+                        ("d", n) if n.ends_with('@') => by[n[..1].parse::<usize>().unwrap()],
                         ("d", n) if n.len() == 1 => c.d[n.parse::<usize>().unwrap()],
                         ("a", n) if n.len() == 1 => c.a[n.parse::<usize>().unwrap()],
                         _ => b.peek(u32::from_str_radix(r, 16).expect("a register or a hex address")) as u32,

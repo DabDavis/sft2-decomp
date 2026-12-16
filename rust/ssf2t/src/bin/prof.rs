@@ -1,5 +1,5 @@
 //! Counts what the game executes while the bot plays.
-//! Usage: prof ROM_PREFIX SECONDS OUT [SEED...]   SEED ending in "v" is a two-player run.
+//! Usage: prof ROM_PREFIX SECONDS OUT [SEED...]   SEED: see Bot::named ("v" after it: two players, "m": special moves)
 //! OUT rows: "I pc count cycles" and "C target caller count" (calls by jsr, bsr, trap).
 use m68k::Cpu;
 use ssf2t::board::{Board, LINES};
@@ -14,7 +14,7 @@ fn main() {
     let runs: Vec<_> = seeds.into_iter().map(|s| {
         let p = a[0].clone();
         std::thread::spawn(move || {
-            let mut bot = Bot::new(s.trim_end_matches('v').parse().unwrap(), s.ends_with('v'));
+            let mut bot = Bot::named(&s);
             let mut b = Board::load(&p).unwrap();
             let mut c = Cpu::new();
             c.reset(&mut b);
