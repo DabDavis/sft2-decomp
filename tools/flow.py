@@ -111,3 +111,4 @@ def sig(f):
 F=set(funcs)|entries
 pickle.dump({f:sig(f) for f in F if f in seen},open(g+'.sig','wb'))
 pickle.dump({'ins':seen,'tables':tables,'calls':dict(funcs),'entries':entries},open(g+'.flow','wb'))
+open(g+'.ins','w').writelines('%06X\n'%a for a in sorted(seen))

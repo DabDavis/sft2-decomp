@@ -59,6 +59,8 @@ pub struct Journal {
     pub replay: Option<std::vec::IntoIter<(u32, u16, u16)>>,
     /// The first read that was not the same.
     pub strayed: Option<u32>,
+    /// If wanted: the memory words read, in order.
+    pub reads: Option<Vec<u32>>,
 }
 
 pub struct Board {
@@ -231,6 +233,9 @@ impl Board {
 
     pub fn read(&mut self, a: u32, mask: u16) -> u16 {
         let i = a as usize;
+        if a >= 0x70_0000 {
+            if let Some(r) = self.journal.as_mut().and_then(|j| j.reads.as_mut()) { r.push(a) }
+        }
         match a {
             0..0x40_0000 => return be(&self.data, i),
             0xff_0000.. => return be(&self.ram, i & 0xffff),
@@ -292,6 +297,10 @@ impl Board {
     /// A word of memory (not hardware), without side effects.
     pub fn peek(&mut self, a: u32) -> u16 {
         self.cell(a & !1).map_or(0xffff, |(m, i)| be(m, i))
+    }
+    /// Changes a word of memory (not hardware) behind the game's back.
+    pub fn poke(&mut self, a: u32, v: u16) {
+        if let Some((m, i)) = self.cell(a & !1) { put(m, i, v, 0xffff) }
     }
     /// Takes back every memory write since the journal was opened, and closes it.
     pub fn roll_back(&mut self) -> Journal {

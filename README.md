@@ -78,28 +78,12 @@ the graphics file (needs numpy; both sets use the same graphics).
   are right, and were used to check the palette's timing.
 - Not done: the flipped screen (bit 15 of 804122).
 
-## The rewrite (rust/ssf2t/src/game)
-The game's functions, rewritten in Rust one at a time. Each file starts with a table that ties a rewrite to the address of
-the original. Memory keeps the original's layout, so rewrites and originals can be mixed freely.
+## The rewrite
+The game's functions in Rust, the program that checks them against the originals, and a window to play in are in
+[ssf2t-rust](https://github.com/DabDavis/ssf2t-rust). `tools/fn.py` reads the rewrites' names from a checkout next to this one.
 
-- `target/release/natcheck build/ssf2xjr1 SECONDS [SEED...] [only=NAME,NAME] [swap]`: a bot plays, and each time the game enters a
-  rewritten function both versions run from the same state. Registers, memory and hardware accesses must agree. A seed ending
-  in "v" is a two-player run. With `swap` the rewrites take the originals' place and every picture is compared with an
-  untouched run's.
 - `target/release/prof build/ssf2xjr1 SECONDS build/prof.txt [SEED...]` counts what is executed; `tools/fn.py` then lists functions with
-  counts, callers and names (`-t`: the most costly ones, `-l`: the same without calls).
-- Passed 2026-12-16: 60 rewrites, all reached, no difference over three 240 s runs (seeds 1, 2v, 3); swapped in, 28,624 pictures
-  the same (seeds 4, 5v).
-- Tables read relative to the program counter are encrypted with the code; the same table read through an address register is not.
-
-## Playing (rust/play)
-`cargo build --release -p play`, then `target/release/play [ROM_PREFIX] [GFX]` (default build/ssf2xjr1 and build/gfx.bin).
-A window drawn with wgpu, 4:3 with sharp pixels. No sound yet. Settings are kept in ROM_PREFIX.eeprom.
-
-- Player 1: arrows, A S D punches, Z X C kicks, 1 start, 5 coin. Player 2: I J K L, T Y U, B N M, 2 and 6.
-- Game controllers: the first two play P1 and P2. X Y R1 punches, A B R2 kicks, Start, Select for a coin.
-- F2 test switch, 9 service coin, P pause, Tab fast, F11 full screen, Esc quit.
-- On a 60 Hz display one game frame is run per picture, so the game is 0.6% fast (the board runs at 59.64 Hz).
+  counts, callers and names (`-t`: the most costly ones, `-l`: the same without calls, `-c`: rewrites with unchecked parts).
 
 ## Credits and license
 MIT, see LICENSE. The interrupt timing follows MAME's 68000 core, and the board and picture its CPS1 and CPS2 drivers and EEPROM

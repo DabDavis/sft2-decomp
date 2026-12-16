@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Functions of the game, with names from tools/names.tsv and the rewrites' tables. Needs build/PREFIX.flow (tools/flow.py) and
+"""Functions of the game, with names from tools/names.tsv and the rewrites' tables in
+../ssf2t-rust (or $PORT), if it is there. Needs build/PREFIX.flow (tools/flow.py) and
 build/prof.txt (the prof program).
   fn.py ADDR|NAME...   listing with counts, callers and names
   fn.py -t [N]         the N functions that cost most cycles, unported ones marked by a dot
+  fn.py -c             rewritten functions with parts that neither play nor natcheck's fuzz has reached
   fn.py -l [N]         the N most costly leaf functions (no calls) not yet named"""
 import os, pickle, re, sys
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -15,7 +17,9 @@ for l in open(R + '/tools/names.tsv'):
     if l[0] != '#' and l.strip():
         a, n, *c = l.rstrip('\n').split('\t')
         names[int(a, 16)] = n; notes[int(a, 16)] = c[0] if c else ''
-src = ''.join(open(d + '/' + f).read() for d, _, fs in os.walk(R + '/rust/ssf2t/src') for f in fs if f.endswith('.rs'))
+cov = {}
+if os.path.exists(R + '/build/cov.txt'): cov = {int(l.split()[0], 16): int(l.split()[1]) for l in open(R + '/build/cov.txt')}
+src = ''.join(open(d + '/' + f).read() for d, _, fs in os.walk(os.environ.get('PORT', R + '/../ssf2t-rust') + '/port/src') for f in fs if f.endswith('.rs'))
 for x, n in re.findall(r'\b0x([0-9a-f]+) => (\w+)', src): names.setdefault(int(x, 16), n)
 byname = {n: a for a, n in names.items()}
 count, cost, callers = {}, {}, {}
@@ -72,7 +76,7 @@ def show(f):
         if last is not None and a != last: print('    ...')
         s, m, o = ins[a]; last = a + s
         x = ' -> ' + ' '.join(map(name, tables[a])) if a in tables else ''
-        print('%s%06X %9s  %-9s %s%s' % ('>' if a in names else ' ', a, count.get(a, '-'), m, label(m, o), x))
+        print('%s%06X %9s  %-9s %s%s' % ('>' if a in names else ' ', a, count.get(a) or ('fuzz' if a in cov else '-'), m, label(m, o), x))
     if t: print('    goes on in ' + ' '.join(map(name, sorted(t))))
 def rank():
     r = []
@@ -83,7 +87,12 @@ def rank():
     return sorted(r, reverse=True)
 if __name__ == '__main__':
     A = sys.argv[1:]
-    if A[0] in ('-t', '-l'):
+    if A[0] == '-c':
+        for f in sorted(ported):
+            if f not in ins: continue
+            b = body(f)[0]; miss = [a for a in b if a not in count and a not in cov]
+            if miss: print('%06X %-28s %4d of %4d instructions never run: %s' % (f, names[f], len(miss), len(b), ' '.join('%06X' % a for a in miss[:8])))
+    elif A[0] in ('-t', '-l'):
         all_ = sum(cost.values()); n = int(A[1]) if len(A) > 1 else 40
         for c, f, l, k, t in [x for x in rank() if A[0] == '-t' or not x[3] and x[1] not in names][:n]:
             print('%5.2f%% %s %06X %-28s %4d instructions, %d calls, %d tails, entered %d' % (100 * c / all_, ' ' if f in ported else '.', f, names.get(f, ''), l, k, t, count[f]))

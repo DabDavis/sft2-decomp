@@ -1,8 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["rust/m68k", "rust/ssf2t", "rust/play"]
-# Checks and tools do not need the window's libraries.
-default-members = ["rust/m68k", "rust/ssf2t"]
+members = ["rust/m68k", "rust/ssf2t"]
 
 [profile.release]
 debug = 1
