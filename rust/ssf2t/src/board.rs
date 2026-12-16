@@ -1,6 +1,7 @@
-//! The CPS2 board as the 68000 sees it: memory, inputs, EEPROM, interrupts. No picture yet,
-//! and the sound CPU is a stand-in that only answers (see `Board::sound`).
+//! The CPS2 board as the 68000 sees it: memory, inputs, EEPROM, interrupts. The picture
+//! is drawn if `Board::video` is set, and the sound CPU is a stand-in that only answers (see `Board::sound`).
 use crate::eeprom::Eeprom;
+use crate::video::{a, Source, Video};
 use m68k::{Bus, Cpu, Fault};
 use std::path::Path;
 
@@ -77,11 +78,12 @@ pub struct Board {
     /// Cycle count at the start of the current instruction.
     now: u64,
     pub hook: Option<ReadHook>,
+    pub video: Option<Video>,
     /// Accesses the board does not know, (write, address); the first 16.
     pub unknown: Vec<(bool, u32)>,
 }
 
-fn be(m: &[u8], i: usize) -> u16 {
+pub(crate) fn be(m: &[u8], i: usize) -> u16 {
     u16::from_be_bytes([m[i], m[i + 1]])
 }
 fn put(m: &mut [u8], i: usize, v: u16, mask: u16) {
@@ -112,7 +114,7 @@ impl Board {
             obj_bank: 0,
             obj_latched: vec![0; 0x2000],
             output: [0; 8],
-            cps_a: [0; 32],
+            cps_a: { let mut r = [0; 32]; r[..5].copy_from_slice(&[0x9200, 0x9000, 0x9040, 0x9080, 0x9100]); r },
             cps_b: [0; 32],
             // The sound program writes 77 to its last byte as soon as it starts.
             shared: { let mut v = vec![0; 0x1000]; v[0xfff] = 0x77; v },
@@ -128,6 +130,7 @@ impl Board {
             next_line: 0,
             now: 0,
             hook: None,
+            video: None,
             unknown: vec![],
         })
     }
@@ -159,6 +162,12 @@ impl Board {
         self.lines |= level;
     }
 
+    fn draw(&mut self, f: impl FnOnce(&mut Video, &Source)) {
+        if let Some(v) = &mut self.video {
+            f(v, &Source { ram: &self.gfxram, objects: &self.obj_latched, output: &self.output, cps_a: &self.cps_a, cps_b: &self.cps_b });
+        }
+    }
+
     /// MAME's cps2_interrupt.
     fn scanline(&mut self, y: u64) {
         if y == 0 { self.raster_hits = 0 }
@@ -167,6 +176,7 @@ impl Board {
             if r == y || (r < y && self.raster_hits == 0) {
                 self.cps_b[8 + i] = 0;
                 self.raise(4);
+                self.draw(|v, s| v.draw_to(s, y as usize));
                 self.raster_hits += 1;
             }
         }
@@ -174,6 +184,7 @@ impl Board {
             self.cps_b[8] = self.raster[0];
             self.cps_b[9] = self.raster[1];
             self.raise(2);
+            self.draw(|v, s| v.finish(s));
             self.obj_latched.copy_from_slice(&self.objram[self.obj_bank]);
         }
     }
@@ -245,7 +256,11 @@ impl Board {
             }
             0x80_40a0 => {}
             0x80_40e0 => if mask & 0xff != 0 { self.obj_bank = (v & 1) as usize },
-            0x80_4100..0x80_4140 | 0x80_0100..0x80_0140 => put16(&mut self.cps_a[(i & 0x3f) >> 1], v, mask),
+            0x80_4100..0x80_4140 | 0x80_0100..0x80_0140 => {
+                let r = (i & 0x3f) >> 1;
+                put16(&mut self.cps_a[r], v, mask);
+                if r == a::PALETTE_BASE { self.draw(|v, s| v.copy_palette(s)) }
+            }
             0x80_4140..0x80_4180 | 0x80_0140..0x80_0180 => {
                 let r = (i & 0x3f) >> 1;
                 put16(&mut self.cps_b[r], v, mask);

@@ -16,6 +16,8 @@ Needs Rust, Python 3 with `capstone`, and MAME (0.276 used). `tools/replay.sh` l
 - tools/codemap.py  find all encrypted regions (code + inline tables) by comparing the two sets' decrypted views
 - tools/dis68k.py    PREFIX START-END...: disassemble ranges of the decrypted view
 
+- tools/gfx.py, tools/frames.sh: see "The picture" below
+
 build/qsound_hle/dl-1425.bin may be a zero-filled 24576-byte file if you lack the real one: MAME then starts, but
 its sound means nothing.
 
@@ -45,7 +47,7 @@ Checks:
 
 ## The board (rust/ssf2t)
 `board.rs` is the CPS2 board as the 68000 sees it: memory map, object RAM banks, inputs, 93C46 EEPROM, interrupts.
-No picture yet, and no sound CPU: a stand-in answers the two things the game asks it.
+No sound CPU yet: a stand-in answers the two things the game asks it.
 
 - `tools/replay.sh` with `CHECK=lockstep` checks board and core together. The board times the interrupts and answers every
   hardware read; MAME's reads are only compared, apart from the players' inputs. Each run starts from a blank EEPROM.
@@ -61,8 +63,23 @@ Facts:
 - The game fills its object list from the end of object RAM and writes no end marker.
 - The EEPROM is read and formatted by 00877E and 0087DC.
 
+## The picture (rust/ssf2t/src/video.rs)
+Three tile layers and the objects, drawn as MAME does. `python3 tools/gfx.py build/roms/ssf2t.zip build/gfx.bin` makes
+the graphics file (needs numpy; both sets use the same graphics).
+
+- `tools/frames.sh GAME SECONDS [START FRAME] [SEED]` runs MAME at full speed with random buttons and compares every pixel
+  of every picture. Only the players' inputs come from MAME, so it also checks the board and core, about 6 times faster
+  than real time.
+- Passed 2026-12-16: 35,785 pictures of ssf2xjr1 (600 s, seed 21) and 23,857 of ssf2t (400 s, seed 11), no pixel different.
+- Level 4 interrupts split the screen: the lines above are drawn with the registers as they were. Colours do not split:
+  the whole picture gets the palette of vertical blank. That is MAME's behaviour; a real board may differ.
+- Objects shown are those latched at the vertical blank before, so they are a frame behind the layers.
+- A MAME script's `screen:pixels()` at the end of a frame gives the picture before, in the current palette. Snapshots
+  are right, and were used to check the palette's timing.
+- Not done: the flipped screen (bit 15 of 804122).
+
 ## Credits and license
-MIT, see LICENSE. The interrupt timing follows MAME's 68000 core, and the board its CPS2 driver and EEPROM
+MIT, see LICENSE. The interrupt timing follows MAME's 68000 core, and the board and picture its CPS1 and CPS2 drivers and EEPROM
 device (BSD-3-Clause), and MAME is the reference
 for everything here. The test suite is SingleStepTests/m68000. The game is Capcom's; this project is not affiliated with
 Capcom.
