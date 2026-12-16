@@ -9,7 +9,7 @@ pub struct Bot {
 
 impl Bot {
     pub fn new(seed: u64, two: bool) -> Bot {
-        Bot { rnd: seed << 8 | 0x5eed, two, words: [0xffff; 3] }
+        Bot { rnd: seed << 16 | 0x5eed, two, words: [0xffff; 3] }
     }
     /// The inputs for a frame, counted from power-on.
     pub fn inputs(&mut self, frame: u64) -> [u16; 3] {
