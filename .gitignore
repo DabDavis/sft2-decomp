@@ -6,3 +6,4 @@ ref/
 *.png
 __pycache__/
 target/
+*.eeprom

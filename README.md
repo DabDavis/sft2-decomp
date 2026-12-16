@@ -78,6 +78,15 @@ the graphics file (needs numpy; both sets use the same graphics).
   are right, and were used to check the palette's timing.
 - Not done: the flipped screen (bit 15 of 804122).
 
+## Playing (rust/play)
+`cargo build --release -p play`, then `target/release/play [ROM_PREFIX] [GFX]` (default build/ssf2xjr1 and build/gfx.bin).
+A window drawn with wgpu, 4:3 with sharp pixels. No sound yet. Settings are kept in ROM_PREFIX.eeprom.
+
+- Player 1: arrows, A S D punches, Z X C kicks, 1 start, 5 coin. Player 2: I J K L, T Y U, B N M, 2 and 6.
+- Game controllers: the first two play P1 and P2. X Y R1 punches, A B R2 kicks, Start, Select for a coin.
+- F2 test switch, 9 service coin, P pause, Tab fast, F11 full screen, Esc quit.
+- On a 60 Hz display one game frame is run per picture, so the game is 0.6% fast (the board runs at 59.64 Hz).
+
 ## Credits and license
 MIT, see LICENSE. The interrupt timing follows MAME's 68000 core, and the board and picture its CPS1 and CPS2 drivers and EEPROM
 device (BSD-3-Clause), and MAME is the reference
