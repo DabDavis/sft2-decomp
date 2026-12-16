@@ -418,6 +418,7 @@ impl Cpu {
             (false, true, false) => 12,
             (false, true, true) => 20,
         };
+        if k == Alu::Cmp && !e.is_mem() && s == L { self.irq_lead = 2 }
         if k != Alu::Cmp { self.store(bus, e, s, r) }
     }
 
@@ -451,6 +452,11 @@ impl Cpu {
         let v = self.load(bus, e, s);
         let m = 1 << bit;
         self.set_flag(Z, v & m == 0);
+        if reg {
+            self.irq_lead = match k { 0 => 2, 2 => if bit < 16 { 4 } else { 6 }, _ => if bit < 16 { 2 } else { 4 } };
+        } else if matches!(e, Ea::I(_)) {
+            self.irq_lead = 2;
+        }
         self.cycles += match (k, reg) {
             (0, true) => 6,
             (0, false) => if matches!(e, Ea::I(_)) { 6 } else { 4 },
@@ -565,6 +571,7 @@ impl Cpu {
             }
             _ if op & 0x1c0 == 0x1c0 && control(op) => {
                 self.a[(op >> 9 & 7) as usize] = self.lea(bus, op);
+                if op >> 3 & 7 == 6 || op & 0x3f == 0x3b { self.irq_lead = 6 }
             }
             _ if op & 0x1c0 == 0x180 && mode_ok(op, 29) => {
                 let e = self.ea(bus, op, W);
@@ -579,6 +586,7 @@ impl Cpu {
                     let c = if v > bound || bound.wrapping_sub(v) < 0 { 38 } else { 40 };
                     self.exception(bus, 6, c);
                 } else {
+                    self.irq_lead = 10;
                     self.cycles += 10;
                 }
             }
@@ -610,7 +618,7 @@ impl Cpu {
                 let e = self.ea(bus, op, W);
                 self.load(bus, e, W);
                 self.store(bus, e, W, self.sr as u32);
-                self.cycles += if e.is_mem() { 8 } else { 6 };
+                self.cycles += if e.is_mem() { 8 } else { self.irq_lead = 2; 6 };
             }
             _ if op & 0xfdc0 == 0x44c0 && mode_ok(op, 29) => {
                 let to_sr = op & 0x200 != 0;
@@ -630,7 +638,7 @@ impl Cpu {
                 let v = self.load(bus, e, B);
                 let r = self.sbcd(0, v);
                 self.store(bus, e, B, r);
-                self.cycles += if e.is_mem() { 8 } else { 6 };
+                self.cycles += if e.is_mem() { 8 } else { self.irq_lead = 2; 6 };
             }
             _ if op & 0xf900 == 0x4000 && op & 0xc0 != 0xc0 && mode_ok(op, 5) => {
                 let s = Sz::of(op >> 6).unwrap();
@@ -649,7 +657,7 @@ impl Cpu {
                     }
                 };
                 self.store(bus, e, s, r);
-                self.cycles += match (e.is_mem(), s == L) { (false, false) => 4, (false, true) => 6, (true, false) => 8, (true, true) => 12 };
+                self.cycles += match (e.is_mem(), s == L) { (false, false) => 4, (false, true) => { self.irq_lead = 2; 6 } (true, false) => 8, (true, true) => 12 };
             }
             _ => self.illegal(bus, 4),
         }
@@ -754,7 +762,7 @@ impl Cpu {
             let e = self.ea(bus, op, B);
             self.load(bus, e, B);
             self.store(bus, e, B, if t { 0xff } else { 0 });
-            self.cycles += if e.is_mem() { 8 } else if t { 6 } else { 4 };
+            self.cycles += if e.is_mem() { 8 } else if t { self.irq_lead = 2; 6 } else { 4 };
             return;
         };
         if !mode_ok(op, if s == B { 5 } else { 7 }) {
@@ -790,7 +798,7 @@ impl Cpu {
                 self.pc = to;
                 self.cycles += 10;
             }
-            _ => self.cycles += if short { 8 } else { 12 },
+            _ => self.cycles += if short { self.irq_lead = 8; 8 } else { 12 },
         }
     }
 
@@ -816,7 +824,9 @@ impl Cpu {
                     };
                     self.d[x] = r;
                     self.logic(r, L);
-                    self.cycles += 38 + 2 * n.count_ones() as u64;
+                    let n = 2 * n.count_ones() as u8;
+                    self.irq_lead = 34 + n;
+                    self.cycles += 38 + n as u64;
                 }
                 (false, signed) => self.div(bus, x, v, signed),
             };
@@ -833,6 +843,7 @@ impl Cpu {
             };
             let r = if c { self.abcd(d, s) } else { self.sbcd(d, s) };
             self.store(bus, a, B, r);
+            if !mem { self.irq_lead = 2 }
             self.cycles += 6;
             return;
         }
@@ -843,6 +854,7 @@ impl Cpu {
                 0x11 => std::mem::swap(&mut self.d[x], &mut self.a[y]),
                 _ => return self.illegal(bus, 4),
             }
+            self.irq_lead = 2;
             self.cycles += 6;
             return;
         }
@@ -855,7 +867,9 @@ impl Cpu {
             self.sr &= !(N | Z | V | C);
             return self.exception(bus, 5, 38);
         }
-        self.cycles += if signed { divs_cycles(d as i32, v as i16) } else { divu_cycles(d, v) };
+        let t = if signed { divs_cycles(d as i32, v as i16) } else { divu_cycles(d, v) };
+        self.irq_lead = t as u8;
+        self.cycles += t;
         let (q, r, over) = if signed {
             let v = v as i16 as i64;
             let (q, r) = (d as i32 as i64 / v, d as i32 as i64 % v);
@@ -891,7 +905,7 @@ impl Cpu {
         } else {
             let r = self.alu(k, d, v, s);
             if k != Alu::Cmp { self.store(bus, Ea::D(x), s, r) }
-            self.cycles += if s != L { 4 } else if k != Alu::Cmp && (!e.is_mem() || matches!(e, Ea::I(_))) { 8 } else { 6 };
+            self.cycles += if s != L { 4 } else if k != Alu::Cmp && (!e.is_mem() || matches!(e, Ea::I(_))) { 8 } else { self.irq_lead = 2; 6 };
         }
     }
 
@@ -907,7 +921,7 @@ impl Cpu {
             let v = self.load(bus, e, s);
             let v = if s == W { sx16(v) } else { v };
             self.a[x] = if k == Alu::Add { self.a[x].wrapping_add(v) } else { self.a[x].wrapping_sub(v) };
-            self.cycles += if s == L && e.is_mem() && !matches!(e, Ea::I(_)) { 6 } else { 8 };
+            self.cycles += if s == L && e.is_mem() && !matches!(e, Ea::I(_)) { self.irq_lead = 2; 6 } else { 8 };
             return;
         }
         if op & 0x130 == 0x100 {
@@ -943,6 +957,7 @@ impl Cpu {
             let v = self.load(bus, e, s);
             let v = if s == W { sx16(v) } else { v };
             self.sub(self.a[x], v, 0, L);
+            self.irq_lead = 2;
             self.cycles += 6;
         } else if op & 0x138 == 0x108 {
             let s = Sz::of(op >> 6).unwrap();
@@ -974,7 +989,9 @@ impl Cpu {
         let n = if op & 0x20 != 0 { self.d[c as usize] & 63 } else if c == 0 { 8 } else { c };
         let r = self.shift(op >> 3 & 3, left, self.d[y], n, s);
         self.store(bus, Ea::D(y), s, r);
-        self.cycles += 2 * n as u64 + if s == L { 8 } else { 6 };
+        let t = 2 * n as u8 + if s == L { 4 } else { 2 };
+        self.irq_lead = t;
+        self.cycles += 4 + t as u64;
     }
 }
 

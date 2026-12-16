@@ -43,7 +43,26 @@ Checks:
 - The CPU runs at about 11.8 MHz (51.63 s of 16 MHz cycles in 70 s), MAME's clock for CPS2. Level 2 interrupts come about
   59 times a second; level 4 appeared only in the ssf2xjr1 run.
 
+## The board (rust/ssf2t)
+`board.rs` is the CPS2 board as the 68000 sees it: memory map, object RAM banks, inputs, 93C46 EEPROM, interrupts.
+No picture yet, and no sound CPU: a stand-in answers the two things the game asks it.
+
+- `tools/replay.sh` with `CHECK=lockstep` checks board and core together. The board times the interrupts and answers every
+  hardware read; MAME's reads are only compared, apart from the players' inputs. Each run starts from a blank EEPROM.
+- `target/release/run build/ssf2xjr1 SECONDS [SEED]` plays the game without MAME, pressing random buttons.
+
+Facts:
+- 262 lines of 64 us; a line is 755.2 CPU cycles. Power-on is the start of line 240 (vertical blank, level 2).
+- Level 4 comes at the lines written to 804150 and 804152. The game uses only the second; 106 hex (262) means never.
+- The sound program puts 77 in 619FFF when it is up, and the game waits for that. Commands go to 618001-618019 and
+  are sent with 61801F, which the game first checks for FF (taken). Nothing else is read back from the sound CPU.
+- Autovector interrupts wait for the E clock, and how late an interrupt may come before an instruction ends depends on the
+  instruction (`Cpu::irq_lead`, from the microcode in MAME's m68000-sdf.cpp).
+- The game fills its object list from the end of object RAM and writes no end marker.
+- The EEPROM is read and formatted by 00877E and 0087DC.
+
 ## Credits and license
-MIT, see LICENSE. The interrupt acknowledge timing follows MAME's 68000 core (BSD-3-Clause), and MAME is the reference
+MIT, see LICENSE. The interrupt timing follows MAME's 68000 core, and the board its CPS2 driver and EEPROM
+device (BSD-3-Clause), and MAME is the reference
 for everything here. The test suite is SingleStepTests/m68000. The game is Capcom's; this project is not affiliated with
 Capcom.

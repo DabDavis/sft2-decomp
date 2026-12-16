@@ -53,6 +53,11 @@ pub struct Cpu {
     pub sr: u16,
     pub cycles: u64,
     pub stopped: bool,
+    /// How long before the end of the last instruction (or interrupt entry) the interrupt pins
+    /// were last looked at: a level raised later than `cycles - irq_lead` is not seen before
+    /// the next instruction. From MAME's microcoded core, which notices its pins at the end of
+    /// a bus access and samples them once more before the last prefetch.
+    pub irq_lead: u8,
     /// Level on the interrupt pins (0-7), set by the machine.
     pub irq: u8,
     nmi_taken: bool,
@@ -67,7 +72,7 @@ impl Default for Cpu {
 
 impl Cpu {
     pub fn new() -> Self {
-        Cpu { d: [0; 8], a: [0; 8], other_sp: 0, pc: 0, ppc: 0, sr: 0x2700, cycles: 0, stopped: false, irq: 0, nmi_taken: false, odd: None }
+        Cpu { d: [0; 8], a: [0; 8], other_sp: 0, pc: 0, ppc: 0, sr: 0x2700, cycles: 0, stopped: false, irq_lead: 4, irq: 0, nmi_taken: false, odd: None }
     }
     /// Reset: SSP and PC come from the program space (CPS2 decrypts them).
     pub fn reset(&mut self, bus: &mut impl Bus) {
@@ -109,6 +114,7 @@ impl Cpu {
             return Ok(());
         }
         self.ppc = self.pc;
+        self.irq_lead = 4;
         if self.pc & 1 != 0 {
             return Err(Fault::AddressError { pc: self.pc, addr: self.pc });
         }
@@ -127,7 +133,7 @@ impl Cpu {
         }
     }
 
-    /// Accepts the interrupt on the pins if SR allows it.
+    /// Accepts the interrupt on the pins if SR allows it. The caller minds `irq_lead`.
     pub fn take_irq(&mut self, bus: &mut impl Bus) -> bool {
         let level = self.irq;
         let mask = (self.sr >> 8 & 7) as u8;
@@ -162,6 +168,7 @@ impl Cpu {
         self.w16(bus, sp.wrapping_add(2), (self.pc >> 16) as u16);
         self.pc = self.r32(bus, vector as u32 * 4);
         self.cycles += cycles;
+        self.irq_lead = 6;
     }
 
     // Bus helpers. An odd word address is recorded and the access left out.
