@@ -100,6 +100,10 @@ The game's functions in Rust, the program that checks them against the originals
 - `target/release/prof build/ssf2xjr1 SECONDS build/prof.txt [SEED...]` counts what is executed; `tools/fn.py` then lists functions with
   counts, callers and names (`-t`: the most costly ones, `-l`: the same without calls, `-c`: rewrites with unchecked parts).
 
+- `target/release/probe build/ssf2xjr1 SECONDS ADDR REG[,REG...] [SEED...]` shows what registers or words of memory hold each time the game
+  gets to an address.
+- `tools/flow.py build/ssf2xjr1 PCS` (PCS: the addresses in prof.txt) finds more code the more play it has seen: 64,826 instructions so far.
+
 ## Credits and license
 MIT, see LICENSE. The QSound chip follows MAME's, by superctr and Valley Bell (BSD-3-Clause). The interrupt timing follows MAME's 68000 core, and the board and picture its CPS1 and CPS2 drivers and EEPROM
 device (BSD-3-Clause), and MAME is the reference
